@@ -31,8 +31,12 @@ void save_recent(Session &v, const Recent &r) { v.recent=r; }
 '''
     for sig in ('uint8_t played_percent(const Episode &ep, const EpisodePlayback &playback)',
                 'void save_progress(Session &v, EpisodePlayback playback)',
+                'bool episode_request(const Session &v, uint32_t retry_episode)',
                 'bool fetch(Session &v, unsigned page = 1, uint32_t retry_episode = 0, Landing landing = Landing::Bookmark)',
-                'void play(Session &v)', 'void open_program(Session &v)', 'void open_feed(Session &v, Feed feed)',
+                'void play(Session &v)',
+                'NextEpisode following_episode(const Page &page, unsigned finished, unsigned page_number)',
+                'bool play_following(Session &v, unsigned finished)',
+                'void open_program(Session &v)', 'void open_feed(Session &v, Feed feed)',
                 'void open_resume(Session &v)', 'unsigned menu_count(const Session &v)',
                 'Feed menu_feed(const Session &v, unsigned index)', 'bool finish_fetch(Session &v)',
                 'bool resume_after_wifi(Session &v)',

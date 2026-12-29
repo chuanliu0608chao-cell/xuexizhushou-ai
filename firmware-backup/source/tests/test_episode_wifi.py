@@ -32,8 +32,13 @@ unsigned podcast::match_book(const ProgramList &p,const char*) { return p.count;
                  'Book book_from_listing(const Session &v, const Listing &item)',
                  'void enter_player(Session &v)', 'bool start_from(Session &v, unsigned index)']
         select = 'v.shelf.count=1; v.shelf.books[0]={10,99,3,64000,0,1,"book"}; resume_book(v,0,View::Menu);'
+    if app == 'podcast':
+        code += function(source, 'bool episode_request(const Session &v, uint32_t retry_episode)')
     code += function(source, fetch)
     code += function(source, 'void play(Session &v)')
+    if app == 'podcast':
+        code += function(source, 'NextEpisode following_episode(const Page &page, unsigned finished, unsigned page_number)')
+        code += function(source, 'bool play_following(Session &v, unsigned finished)')
     for sig in funcs:
         code += function(source, sig)
     code += function(source, 'bool finish_fetch(Session &v)')

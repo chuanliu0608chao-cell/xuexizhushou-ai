@@ -25,7 +25,6 @@
 #include "launcher/system_overlay.h"
 #include "lwip/inet.h"
 #include "lwip/sockets.h"
-#include "passport_muse.h"
 #include "ui/ui_capture.h"
 #include "wifi_manager.h"
 
@@ -388,16 +387,12 @@ void handle_status_or_discover(const cJSON *root, const cJSON *id_item,
 
     cJSON *mu = cJSON_AddObjectToObject(rep, "muse");
     if (mu) {
-        const auto status = passport_muse_status();
-        char phost[16] = {};
-        uint16_t pport = 0;
-        passport_muse_proxy_config(phost, sizeof(phost), &pport);
-        cJSON_AddNumberToObject(mu, "stage", static_cast<int>(status.stage));
-        cJSON_AddBoolToObject(mu, "token_set", status.sdk_token_set);
-        cJSON_AddBoolToObject(mu, "paired", status.paired);
-        cJSON_AddStringToObject(mu, "proxy_host", phost);
-        cJSON_AddNumberToObject(mu, "proxy_port", pport);
-        cJSON_AddNumberToObject(mu, "reply_rev", status.reply_revision);
+        cJSON_AddNumberToObject(mu, "stage", 0);
+        cJSON_AddBoolToObject(mu, "token_set", false);
+        cJSON_AddBoolToObject(mu, "paired", false);
+        cJSON_AddStringToObject(mu, "proxy_host", "");
+        cJSON_AddNumberToObject(mu, "proxy_port", 0);
+        cJSON_AddNumberToObject(mu, "reply_rev", 0);
     }
 
     send_json_reply(peer, peer_len, rep);
@@ -497,57 +492,12 @@ void handle_qq_play(const cJSON *root, const cJSON *id_item,
 }
 
 void handle_muse_get(const cJSON *id_item, const struct sockaddr_in &peer, socklen_t peer_len) {
-    std::unique_ptr<passport_muse_snapshot_t> snap(new (std::nothrow) passport_muse_snapshot_t{});
-    if (!snap) {
-        send_json_reply(peer, peer_len, make_reply_base(id_item, false, "oom"));
-        return;
-    }
-    passport_muse_snapshot(snap.get());
-    char phost[16] = {};
-    uint16_t pport = 0;
-    passport_muse_proxy_config(phost, sizeof(phost), &pport);
-
-    cJSON *rep = make_reply_base(id_item, true);
-    if (rep) {
-        cJSON_AddNumberToObject(rep, "stage", static_cast<int>(snap->stage));
-        cJSON_AddBoolToObject(rep, "token_set", snap->sdk_token_set);
-        cJSON_AddBoolToObject(rep, "paired", snap->paired);
-        cJSON_AddStringToObject(rep, "proxy_host", phost);
-        cJSON_AddNumberToObject(rep, "proxy_port", pport);
-        cJSON_AddStringToObject(rep, "name", snap->name);
-        cJSON_AddStringToObject(rep, "detail", snap->detail);
-        cJSON_AddNumberToObject(rep, "reply_rev", snap->reply_revision);
-        cJSON_AddBoolToObject(rep, "reply_is_answer", snap->reply_is_answer);
-        add_utf8_truncated(rep, "reply", snap->reply, 800);
-    }
-    send_json_reply(peer, peer_len, rep);
+    send_json_reply(peer, peer_len, make_reply_base(id_item, false, "muse_unavailable"));
 }
 
-void handle_muse_proxy_set(const cJSON *root, const cJSON *id_item,
+void handle_muse_proxy_set(const cJSON *, const cJSON *id_item,
                            const struct sockaddr_in &peer, socklen_t peer_len) {
-    const cJSON *host = cJSON_GetObjectItemCaseSensitive(root, "proxy_host");
-    const cJSON *port = cJSON_GetObjectItemCaseSensitive(root, "proxy_port");
-    if (!cJSON_IsString(host) || !cJSON_IsNumber(port) ||
-        port->valueint < 0 || port->valueint > 65535 ||
-        !passport_muse_proxy_valid(host->valuestring, static_cast<uint16_t>(port->valueint))) {
-        send_json_reply(peer, peer_len, make_reply_base(id_item, false, "invalid_proxy"));
-        return;
-    }
-    const esp_err_t err = passport_muse_set_proxy(host->valuestring, static_cast<uint16_t>(port->valueint));
-    if (err != ESP_OK) {
-        send_json_reply(peer, peer_len,
-                        make_reply_base(id_item, false, err == ESP_ERR_INVALID_STATE ? "muse_active" : "save_failed"));
-        return;
-    }
-    char phost[16] = {};
-    uint16_t pport = 0;
-    passport_muse_proxy_config(phost, sizeof(phost), &pport);
-    cJSON *rep = make_reply_base(id_item, true);
-    if (rep) {
-        cJSON_AddStringToObject(rep, "proxy_host", phost);
-        cJSON_AddNumberToObject(rep, "proxy_port", pport);
-    }
-    send_json_reply(peer, peer_len, rep);
+    send_json_reply(peer, peer_len, make_reply_base(id_item, false, "muse_unavailable"));
 }
 
 void handle_reminders_list(const cJSON *root, const cJSON *id_item,

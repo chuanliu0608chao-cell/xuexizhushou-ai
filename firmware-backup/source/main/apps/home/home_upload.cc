@@ -5,7 +5,6 @@
 #include "esp_log.h"
 #include <esp_random.h>      // esp_fill_random():每次开启上传窗口换一个一次性 token
 #include "wifi_manager.h"
-#include "passport_muse.h"
 #include "ui/ui_palette.h"
 
 #include <cJSON.h>
@@ -195,55 +194,13 @@ static esp_err_t handler_profile_post(httpd_req_t *req) {
                      err == ESP_OK ? "{\"ok\":true}" : "{\"error\":\"invalid\"}");
 }
 
-static esp_err_t send_muse_config(httpd_req_t *req) {
-    bool token_set = false, paired = false;
-    passport_muse_config_status(&token_set, &paired);
-    char proxy_host[16]; uint16_t proxy_port = 0;
-    passport_muse_proxy_config(proxy_host, sizeof(proxy_host), &proxy_port);
-    cJSON *obj = cJSON_CreateObject();
-    cJSON_AddBoolToObject(obj, "ok", true);
-    cJSON_AddBoolToObject(obj, "token_set", token_set);
-    cJSON_AddBoolToObject(obj, "paired", paired);
-    cJSON_AddStringToObject(obj, "proxy_host", proxy_host);
-    cJSON_AddNumberToObject(obj, "proxy_port", proxy_port);
-    char *json = cJSON_PrintUnformatted(obj);
-    cJSON_Delete(obj);
-    if (!json) return send_json(req, 500, "{\"error\":\"no_memory\"}");
-    esp_err_t err = send_json(req, 200, json);
-    cJSON_free(json);
-    return err;
-}
 static esp_err_t handler_muse_get(httpd_req_t *req) {
     if (!token_ok(req)) return send_json(req, 401, "{\"error\":\"unauthorized\"}");
-    return send_muse_config(req);
+    return send_json(req, 404, "{\"error\":\"muse_unavailable\"}");
 }
 static esp_err_t handler_muse_post(httpd_req_t *req) {
     if (!token_ok(req)) return send_json(req, 401, "{\"error\":\"unauthorized\"}");
-    char body[512];
-    if (req->content_len <= 0 || req->content_len >= sizeof(body)) return send_json(req, 400, "{\"error\":\"bad size\"}");
-    int received = 0;
-    while (received < req->content_len) {
-        int n = httpd_req_recv(req, body + received, req->content_len - received);
-        if (n <= 0) return send_json(req, 400, "{\"error\":\"recv\"}");
-        received += n;
-    }
-    body[received] = 0;
-    cJSON *obj = cJSON_Parse(body);
-    const cJSON *token = cJSON_GetObjectItemCaseSensitive(obj, "sdk_token");
-    const cJSON *proxy_host = cJSON_GetObjectItemCaseSensitive(obj, "proxy_host");
-    const cJSON *proxy_port = cJSON_GetObjectItemCaseSensitive(obj, "proxy_port");
-    bool proxy_valid = !proxy_host || (cJSON_IsString(proxy_host) && cJSON_IsNumber(proxy_port) &&
-        proxy_port->valuedouble >= 0 && proxy_port->valuedouble <= 65535 &&
-        proxy_port->valuedouble == proxy_port->valueint &&
-        passport_muse_proxy_valid(proxy_host->valuestring, (uint16_t)proxy_port->valueint));
-    esp_err_t err = proxy_valid ? ESP_OK : ESP_ERR_INVALID_ARG;
-    if (err == ESP_OK && token) err = cJSON_IsString(token) ? passport_muse_set_sdk_token(token->valuestring) : ESP_ERR_INVALID_ARG;
-    if (err == ESP_OK && proxy_host) err = passport_muse_set_proxy(proxy_host->valuestring, (uint16_t)proxy_port->valueint);
-    if (!token && !proxy_host) err = ESP_ERR_INVALID_ARG;
-    cJSON_Delete(obj);
-    std::memset(body, 0, sizeof(body));
-    if (err == ESP_OK) return send_muse_config(req);
-    return send_json(req, 400, err == ESP_ERR_INVALID_STATE ? "{\"error\":\"muse_active\"}" : "{\"error\":\"muse_config\"}");
+    return send_json(req, 404, "{\"error\":\"muse_unavailable\"}");
 }
 
 static esp_err_t handler_avatar_get(httpd_req_t *req) {
