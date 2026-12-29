@@ -1,0 +1,38 @@
+{
+  "backup_date": "2026-12-29",
+  "timezone": "Asia/Shanghai",
+  "firmware": "art8",
+  "project": "passport-os",
+  "version": "0.2.0-rc.78",
+  "upstream": "https://github.com/manchunx7-bit/passport-os",
+  "upstream_commit": "dbbb45faddadb570bff0a56a00487ca731e3bf10",
+  "source_branch": "blank-voice-direct-xiaozhi",
+  "local_snapshot_commit": "42c5e09304341beb2a295947b348cd87c4cd305a",
+  "target": "esp32c3",
+  "esp_idf": "v5.5.3",
+  "locale": "zh-CN",
+  "user_confirmed_working": true,
+  "source_files": 819,
+  "source_aggregate_sha256": "f1699b08978a439917486449f9b26c50c27b644c6998fd62c7a88122f7527b7f",
+  "files": {
+    "firmware/passport-os-art8.bin": {
+      "sha256": "84a7e59058c65f8fd91efdb554fa3754da655000e34c8d7717c11cceebdfa4d6",
+      "size_bytes": 3911792,
+      "flash_offset": "0x10000"
+    },
+    "firmware/passport-os-art8.elf": {
+      "sha256": "b14b7829f9fc8e9e5434bf46a162a68dd09758bfdca2a0060f473537a6501c8f",
+      "size_bytes": 30711584
+    },
+    "firmware/bootloader.bin": {
+      "sha256": "1d4378f704e514376cae7ac3ded19df4e17e84f482982fccf879e51924d52fbb",
+      "size_bytes": 21136,
+      "flash_offset": "0x0"
+    },
+    "firmware/partition-table.bin": {
+      "sha256": "5cc116533e5b5a01a365b207766b9ae360b5137563d997f0677f71ebb1fe5cca",
+      "size_bytes": 3072,
+      "flash_offset": "0x8000"
+    }
+  }
+}
