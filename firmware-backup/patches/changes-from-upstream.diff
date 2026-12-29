@@ -1,0 +1,33 @@
+diff --git a/main/main.cc b/main/main.cc
+index 780f58f..eba7d3e 100644
+--- a/main/main.cc
++++ b/main/main.cc
+@@ -504,6 +504,7 @@ extern "C" void app_main(void) {
+ 
+     // 3. 初始化 Launcher 与应用注册表 (仅载入启动器，不预加载子 App)
+     app_registry_init();
++
+     // 为整理堆而软重启时(见 app_registry 的 clean launch)直接进入目标应用。
+     // 在动画前读取(一次性):这类重启只显示首帧,不播完整开机动画。
+     const passport_app_id_t clean_target = app_registry_take_clean_launch();
+@@ -534,7 +535,19 @@ extern "C" void app_main(void) {
+             ESP_LOGI(TAG, "Clean launch into app %d", (int)clean_target);
+             chime = false;
+         }
+-        app_registry_switch_to(clean_target != APP_ID_COUNT ? clean_target : APP_ID_HOME);
++        if (clean_target == APP_ID_COUNT && app_registry_enabled(APP_ID_XIAOZHI)) {
++            // BLANK_VOICE_AUTO_XIAOZHI: enter Xiaozhi directly after checking stored Wi-Fi.
++            // Do not visit home: switching to another app would cancel the conversation request.
++            ESP_LOGI("blank_voice", "blank AI voice firmware art8: boot directly into Xiaozhi");
++            if (!app_registry_request_xiaozhi_conversation()) {
++                ESP_LOGW("blank_voice", "Conversation request not accepted; opening Xiaozhi app");
++            }
++            // As with a clean launch, do not let the boot chime tear down Xiaozhi audio.
++            chime = false;
++            app_registry_switch_to(APP_ID_XIAOZHI);
++        } else {
++            app_registry_switch_to(clean_target != APP_ID_COUNT ? clean_target : APP_ID_HOME);
++        }
+     } else {
+         ESP_LOGI(TAG, "First boot: starting phone setup");
+         wifi_setup_require_initial();
