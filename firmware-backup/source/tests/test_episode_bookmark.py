@@ -186,6 +186,8 @@ def main():
             else:
                 code += function(source, 'Discovery feed_discovery(Feed feed)')
                 fetch_decl = 'bool fetch(Session &v, bool chapters, unsigned page = 1, uint32_t retry_episode = 0)'
+            if app == 'podcast':
+                code += function(source, 'bool episode_request(const Session &v, uint32_t retry_episode)')
             code += function(source, fetch_decl)
             finish = source[source.index('bool finish_fetch(Session &v) {'):]
             code += finish[:finish.index('        return current;') + len('        return current;')] + '\n} return false; }\n'

@@ -78,7 +78,7 @@ static passport_app_t app(passport_app_id_t id){
 }
 const passport_app_t g_radio_app=app(APP_ID_RADIO),g_voice_app=app(APP_ID_VOICE),g_xiaozhi_app=app(APP_ID_XIAOZHI),
  g_wifi_app=app(APP_ID_WIFI),g_settings_app=app(APP_ID_SETTINGS),g_home_app=app(APP_ID_HOME),g_game_app=app(APP_ID_GAME),
- g_tetris_app=app(APP_ID_TETRIS),g_stopwatch_app=app(APP_ID_STOPWATCH),g_sound_jump_app=app(APP_ID_SOUND_JUMP),g_muse_app=app(APP_ID_MUSE),g_pomodoro_app=app(APP_ID_POMODORO),
+ g_tetris_app=app(APP_ID_TETRIS),g_stopwatch_app=app(APP_ID_STOPWATCH),g_sound_jump_app=app(APP_ID_SOUND_JUMP),g_pomodoro_app=app(APP_ID_POMODORO),
  g_netease_app=app(APP_ID_NETEASE),g_qq_music_app=app(APP_ID_QQ_MUSIC),g_reminders_app=app(APP_ID_REMINDERS),g_lists_app=app(APP_ID_LISTS),g_podcast_app=app(APP_ID_PODCAST),g_audiobook_app=app(APP_ID_AUDIOBOOK),g_phone_listen_app=app(APP_ID_PHONE_LISTEN);
 static bool mock_reminder_active=false;
 static bool mock_phone_relay=false;
@@ -117,7 +117,7 @@ int main(){
   s_active_id.store(static_cast<passport_app_id_t>(id));
   s_screen_on.store(true);assert(!app_registry_background_idle());
   s_screen_on.store(false);
-  const bool streaming=id==APP_ID_RADIO||id==APP_ID_PODCAST||id==APP_ID_AUDIOBOOK||id==APP_ID_NETEASE||id==APP_ID_QQ_MUSIC||id==APP_ID_VOICE||id==APP_ID_XIAOZHI||id==APP_ID_MUSE;
+  const bool streaming=id==APP_ID_RADIO||id==APP_ID_PODCAST||id==APP_ID_AUDIOBOOK||id==APP_ID_NETEASE||id==APP_ID_QQ_MUSIC||id==APP_ID_VOICE||id==APP_ID_XIAOZHI;
   assert(app_registry_background_idle()==!streaming);
  }
  s_active_id.store(APP_ID_LAUNCHER);s_screen_on.store(true);
@@ -138,17 +138,17 @@ int main(){
  app_registry_set_screen_timeout(60);
  // Every launcher app except Settings can be toggled, all default on, and the
  // choice persists through NVS. System screens and Settings stay permanent.
- assert(app_registry_enabled(APP_ID_VOICE)&&app_registry_enabled(APP_ID_MUSE));
- assert(app_registry_get_count()==17&&app_registry_toggle_count()==16);
+ assert(app_registry_enabled(APP_ID_VOICE)&&!app_registry_get_by_id(APP_ID_MUSE));
+ assert(app_registry_get_count()==16&&app_registry_toggle_count()==15);
  assert(app_registry_set_enabled(APP_ID_HOME,false));
  assert(app_registry_set_enabled(APP_ID_SETTINGS,false));
  assert(!app_registry_set_enabled(APP_ID_RADIO,false));
- assert(!app_registry_enabled(APP_ID_RADIO)&&app_registry_get_count()==16);
+ assert(!app_registry_enabled(APP_ID_RADIO)&&app_registry_get_count()==15);
  s_disabled=0;load_app_preferences();
  assert(!app_registry_enabled(APP_ID_RADIO));
  assert(!app_registry_set_enabled(APP_ID_RADIO,true));
- assert(app_registry_enabled(APP_ID_VOICE)&&app_registry_enabled(APP_ID_MUSE));
- assert(app_registry_openable_count()==18);
+ assert(app_registry_enabled(APP_ID_VOICE)&&!app_registry_get_by_id(APP_ID_MUSE));
+ assert(app_registry_openable_count()==17);
  assert(!std::strcmp(app_registry_key(APP_ID_NETEASE),"netease"));
  assert(!std::strcmp(app_registry_key(APP_ID_LAUNCHER),"launcher"));
  assert(app_registry_set_enabled(APP_ID_COUNT,true));
@@ -287,9 +287,10 @@ int main(){
  // Clean launch: heavy apps start in place while the heap fits them, however
  // often they are re-entered; light apps never restart.
  app_registry_switch_to(APP_ID_HOME);assert(mock_restarts==0);
- app_registry_switch_to(APP_ID_MUSE);assert(app_registry_get_active()==APP_ID_MUSE&&mock_restarts==0);
+ app_registry_switch_to(APP_ID_VOICE);assert(app_registry_get_active()==APP_ID_VOICE&&mock_restarts==0);
+ app_registry_switch_to(APP_ID_MUSE);assert(app_registry_get_active()==APP_ID_VOICE);
  // Returning to the drawer selects the card of the app just left.
- app_registry_switch_to(APP_ID_LAUNCHER);assert(launcher_selected==APP_ID_MUSE);
+ app_registry_switch_to(APP_ID_LAUNCHER);assert(launcher_selected==APP_ID_VOICE);
  const int nav_feedback=feedback_count;
  s_drawer_timing = {};
  for(int i=0;i<12;++i){
@@ -322,7 +323,9 @@ int main(){
  // All registered pages, including hidden setup and launcher. Double must
  // never forward a click to a confirmation dialog or toggle Xiaozhi twice.
  for(int id=0;id<APP_ID_COUNT;++id){
-  app_registry_switch_to(static_cast<passport_app_id_t>(id));
+  const auto app_id=static_cast<passport_app_id_t>(id);
+  if(app_id!=APP_ID_LAUNCHER && !app_registry_get_by_id(app_id)) continue;
+  app_registry_switch_to(app_id);
   const int a=starts,b=stops,c=keys,requests=conversation_requests;
   app_registry_dispatch_key(BSP_BTN_OK,BTN_EVT_DOUBLE,600);
   assert(app_registry_get_active()==APP_ID_XIAOZHI&&keys==c);
@@ -507,21 +510,12 @@ int main(){
  assert(mock_restarts==2);
  // Total free is checked as well as the largest block.
  mock_largest=40000;mock_free=40*1024;
- try{app_registry_switch_to(APP_ID_MUSE);assert(false);}catch(const MockRestart&){}
+ try{app_registry_switch_to(APP_ID_PODCAST);assert(false);}catch(const MockRestart&){}
  assert(mock_restarts==3);
  // The boot after a clean launch never restarts again, even if the heap is short.
- s_clean_launch[0]=kCleanLaunchMagic;s_clean_launch[1]=APP_ID_MUSE^kCleanLaunchMagic;
- assert(app_registry_take_clean_launch()==APP_ID_MUSE);
- app_registry_switch_to(APP_ID_MUSE);assert(app_registry_get_active()==APP_ID_MUSE&&mock_restarts==3);
- // Muse keeps a full TLS RX record on the heap (17,058 B at a 16 KiB content
- // limit) next to its 12 KiB worker stack: the old 20/44 KiB gate admitted a
- // heap that cannot hold both.
- {const HeapNeed muse=heap_need(APP_ID_MUSE);
-  assert(muse.largest>=12*1024+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN+674);
-  assert(muse.free>=44*1024+CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN+674);
-  assert(needs_clean_launch(APP_ID_MUSE,24*1024,100000));
-  assert(needs_clean_launch(APP_ID_MUSE,40000,56*1024));
-  assert(!needs_clean_launch(APP_ID_MUSE,40000,100000));}
+ s_clean_launch[0]=kCleanLaunchMagic;s_clean_launch[1]=APP_ID_PODCAST^kCleanLaunchMagic;
+ assert(app_registry_take_clean_launch()==APP_ID_PODCAST);
+ app_registry_switch_to(APP_ID_PODCAST);assert(app_registry_get_active()==APP_ID_PODCAST&&mock_restarts==3);
  mock_largest=40000;mock_free=100000;
 
  // Background wireless mic keeps polling/audio exclusive and stops before entering heavy/audio apps.

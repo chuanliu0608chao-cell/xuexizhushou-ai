@@ -121,6 +121,7 @@ python3 tests/test_radio_output.py
 python3 tests/test_episode_bookmark.py
 python3 tests/test_episode_wifi.py
 python3 tests/test_podcast_continue.py
+python3 tests/test_podcast_autoplay.py
 python3 tests/test_daily_rotation.py
 python3 tests/test_no_audio_label.py
 "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -pthread \

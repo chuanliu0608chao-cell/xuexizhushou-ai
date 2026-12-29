@@ -40,6 +40,7 @@ enum class Landing : uint8_t { Bookmark, LastItem, Newer };
 
 constexpr std::size_t kMenuChannels = 5;
 constexpr std::size_t kListSlots = 3;
+constexpr unsigned kMaxSkippedPages = 3;
 
 struct Bookmark {
     uint32_t episode;
@@ -80,6 +81,8 @@ struct Session {
     char query[voice_intent::kNameBytes]{};
     bool autoplay = false;
     bool latest = false;
+    bool advancing = false;  // a finished episode is fetching the next list page
+    unsigned skipped_pages = 0;
     unsigned page = 1;
     unsigned selected = 0;
     Landing landing = Landing::Bookmark;  // for the page being fetched; every fetch sets it
@@ -284,19 +287,25 @@ void fetch_task(void *arg) {
 }
 
 void play(Session &v);
+bool play_following(Session &v, unsigned finished);
+
+bool episode_request(const Session &v, uint32_t retry_episode) {
+    return v.view == View::Episodes || v.advancing || retry_episode;
+}
 
 bool fetch(Session &v, unsigned page = 1, uint32_t retry_episode = 0, Landing landing = Landing::Bookmark) {
     if (request) return false;
     v.waiting = {};
     v.landing = landing;
+    const bool episodes = episode_request(v, retry_episode);
     if (!WifiManager::GetInstance().IsConnected()) {
-        v.waiting = {(v.view == View::Episodes || retry_episode) ? WifiAction::Episodes : WifiAction::Catalog, page, retry_episode};
+        v.waiting = {episodes ? WifiAction::Episodes : WifiAction::Catalog, page, retry_episode};
         v.message = PASSPORT_TR("等待 Wi-Fi 连接", "等待 Wi-Fi 連線");
         return true;
     }
     request = new (std::nothrow) Request;
     if (request) {
-        if (v.view == View::Episodes || retry_episode) {
+        if (episodes) {
             request->program = v.programs.items[v.program].id;
             request->page = page;
             request->retry_episode = retry_episode;
@@ -318,7 +327,7 @@ bool fetch(Session &v, unsigned page = 1, uint32_t retry_episode = 0, Landing la
         v.message = PASSPORT_TR("内存不足，请重试", "記憶體不足，請重試");
         return false;
     }
-    v.message = retry_episode || v.view == View::Episodes ? PASSPORT_TR("正在获取单集", "正在取得單集") : PASSPORT_TR("正在获取播客", "正在取得 Podcast");
+    v.message = retry_episode || episodes ? PASSPORT_TR("正在获取单集", "正在取得單集") : PASSPORT_TR("正在获取播客", "正在取得 Podcast");
     return true;
 }
 
@@ -387,6 +396,27 @@ bool finish_fetch(Session &v) {
         }
         else if (current) v.message = PASSPORT_TR("单集获取失败，按确定重试", "單集取得失敗，按確定重試");
         return current;
+    }
+    if (v.advancing && done->program) {
+        const auto page = done->page;
+        const bool fetched = done->ok;
+        const bool has_episodes = fetched && done->result.count != 0;
+        if (has_episodes) {
+            v.page = page;
+            v.page_data = std::move(done->result);
+            v.selected = 0;
+            v.message = nullptr;
+        }
+        delete done;
+        if (!has_episodes) {
+            v.advancing = false;
+            v.skipped_pages = 0;
+            v.message = fetched ? PASSPORT_TR("暂无可播放的新单集", "暫無可播放的新單集")
+                                : PASSPORT_TR("单集获取失败，按确定重试", "單集取得失敗，按確定重試");
+            return true;
+        }
+        play_following(v, v.page_data.count);
+        return true;
     }
     if (v.view == View::Programs && !done->program) {
         if (!done->ok || (!done->programs.count && v.programs.count)) v.message = v.programs.count ? PASSPORT_TR("刷新失败 · 长按上键重试", "更新失敗 · 長按上鍵重試") : PASSPORT_TR("节目获取失败，按确定重试", "節目取得失敗，按確定重試");
@@ -1064,6 +1094,53 @@ void play(Session &v) {
     } else v.message = PASSPORT_TR("音频启动失败，按确定重试", "音訊啟動失敗，按確定重試");
 }
 
+// After a finished episode, continue towards newer ones, including the next
+// list page. Unknown publisher order falls back to the next item in the list.
+NextEpisode following_episode(const Page &page, unsigned finished, unsigned page_number) {
+    auto next = next_after_finished(page, finished, page_number);
+    if (next.where != AfterFinished::Unknown) return next;
+    for (unsigned i = finished < page.count ? finished + 1 : 0; i < page.count; ++i) {
+        if (page.episodes[i].playable()) return {AfterFinished::Here, i};
+    }
+    const bool more = page.total ? page_number * kPageSize < page.total : page.count == kPageSize;
+    return {more ? AfterFinished::NextPage : AfterFinished::Latest, 0};
+}
+
+bool play_following(Session &v, unsigned finished) {
+    const auto next = following_episode(v.page_data, finished, v.page);
+    if (next.where == AfterFinished::Here) {
+        v.advancing = false;
+        v.skipped_pages = 0;
+        v.selected = next.index;
+        v.view = View::Player;
+        v.started = false;
+        v.volume_notice = false;
+        std::memset(meter_value, 0, sizeof(meter_value));
+        play(v);
+        return v.started || v.waiting.action == WifiAction::Play;
+    }
+    if ((next.where == AfterFinished::PreviousPage || next.where == AfterFinished::NextPage) &&
+        v.page_data.count && v.skipped_pages < kMaxSkippedPages) {
+        const unsigned page = next.where == AfterFinished::PreviousPage ? v.page - 1 : v.page + 1;
+        if (page >= 1) {
+            ++v.skipped_pages;
+            v.advancing = true;
+            if (fetch(v, page, 0, Landing::Newer)) {
+                if (v.waiting.action == WifiAction::None)
+                    v.message = PASSPORT_TR("正在获取下一集", "正在取得下一集");
+                return true;
+            }
+            v.advancing = false;
+        }
+    }
+    v.advancing = false;
+    v.skipped_pages = 0;
+    v.message = next.where == AfterFinished::Latest
+        ? PASSPORT_TR("暂无可播放的新单集", "暫無可播放的新單集")
+        : PASSPORT_TR("已播完，请选择单集", "已播完，請選擇單集");
+    return false;
+}
+
 bool resume_after_wifi(Session &v) {
     if (v.waiting.action == WifiAction::None || v.returning || !WifiManager::GetInstance().IsConnected()) return false;
     const auto pending = v.waiting;
@@ -1107,6 +1184,8 @@ void tick(lv_timer_t *t) {
     if (v.returning && radio_player_deinit(0)) {
         save_progress(v, radio_player_episode());
         v.player_ready = v.returning = v.started = false;
+        v.advancing = false;
+        v.skipped_pages = 0;
         v.volume_notice = false;
         v.stop_deadline = 0;
         std::memset(meter_value, 0, sizeof(meter_value));
@@ -1127,6 +1206,10 @@ void tick(lv_timer_t *t) {
                 fetch(v, v.page, episode.id);
                 dirty = true;
             }
+        } else if (idle && !request && !v.returning && playback.state == RadioPlaybackState::Finished) {
+            v.started = false;
+            play_following(v, v.selected);
+            dirty = true;
         } else if (playback.state == RadioPlaybackState::Playing && v.message) {
             v.message = nullptr;
             dirty = true;
@@ -1498,6 +1581,8 @@ bool back() {
     if (nested) {
         auto &v = *session;
         v.waiting = {};
+        v.advancing = false;
+        v.skipped_pages = 0;
         if (request) request->cancel.store(true);
         if (v.view == View::Player && v.player_ready) {
             v.returning = true;

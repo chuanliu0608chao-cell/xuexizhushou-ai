@@ -56,7 +56,8 @@ launcher = {name for name, body in descriptors.items()
 toggleable = {name for name, body in descriptors.items()
               if re.search(r"\.toggleable\s*=\s*true", body)}
 assert toggleable == launcher - {"settings"}, (launcher, toggleable)
-assert {"voice", "muse"} <= toggleable, "voice and Muse must be user-toggleable and on"
+assert "voice" in toggleable, "portable voice must stay user-toggleable and on"
+assert "muse" not in registered, "Muse is removed from this firmware"
 
 # Settings opens the app-switch submenu from the registry and resets defaults.
 for marker in ("app_registry_toggle_count()", "app_registry_get_toggleable(",

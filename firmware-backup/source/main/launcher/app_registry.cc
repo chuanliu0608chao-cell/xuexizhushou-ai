@@ -50,7 +50,6 @@ extern const passport_app_t g_game_app;
 extern const passport_app_t g_tetris_app;
 extern const passport_app_t g_stopwatch_app;
 extern const passport_app_t g_sound_jump_app;
-extern const passport_app_t g_muse_app;
 extern const passport_app_t g_pomodoro_app;
 extern const passport_app_t g_netease_app;
 extern const passport_app_t g_qq_music_app;
@@ -70,7 +69,6 @@ const passport_app_t *s_apps[] = {
     &g_audiobook_app,
     &g_phone_listen_app,
     &g_voice_app,
-    &g_muse_app,
     &g_pomodoro_app,
     &g_stopwatch_app,
     &g_reminders_app,
@@ -146,19 +144,11 @@ struct HeapNeed {
 };
 // rc.51 实测(堆追踪诊断版):收音机 MP3 解码器一次申请约 22.9 KiB,会话约占 34 KiB;
 // 小智最大单块 12 KiB(任务栈);2026-11-07 实测(设备工具、提醒、清单后)会话峰值约 58 KiB,
-// 会话内音乐搜索另有自身预检(24 KiB);Muse 工作任务栈 12 KiB 加一条 TLS 接收记录。
-// Muse 会话全程持有一条完整 TLS 接收记录(IDF 5.5.3 为 IN_CONTENT_LEN + 674 B)。
-// rc.71 起上限 16 KiB,17,058 B 放不进 9 KiB 静态槽而改占堆,故门槛随配置推导,
-// 以后再改 TLS 配置不会让这里按旧值悄悄失效。
-#ifndef CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN
-#error "Muse heap need is derived from CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN"
-#endif
-constexpr size_t kTlsRxRecordBytes = CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN + 1024;
+// 会话内音乐搜索另有自身预检(24 KiB)。
 HeapNeed heap_need(passport_app_id_t id) {
     const auto *app = app_registry_get_by_id(id);
     if (!app) return {0, 0};
-    const size_t tls = id == APP_ID_MUSE ? kTlsRxRecordBytes : 0;
-    return {app->heap_largest_kb * 1024u + tls, app->heap_free_kb * 1024u + tls};
+    return {app->heap_largest_kb * 1024u, app->heap_free_kb * 1024u};
 }
 
 // 进入重型应用时记下分配失败计数;离开时若计数增加,说明该会话已在缺内存

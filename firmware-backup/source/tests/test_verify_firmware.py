@@ -50,6 +50,9 @@ class FirmwareTests(unittest.TestCase):
             cache.write_text('PASSPORT_PUBLIC_RELEASE:BOOL=ON\n', encoding='utf-8')
             header.write_text('#define MUSE_DEFAULT_PROXY_HOST ""\n#define MUSE_DEFAULT_PROXY_PORT 0\n', encoding='utf-8')
             v.verify_public_defaults(path)
+            header.unlink()
+            v.verify_public_defaults(path)
+            header.write_text('#define MUSE_DEFAULT_PROXY_HOST ""\n#define MUSE_DEFAULT_PROXY_PORT 0\n', encoding='utf-8')
             for flag in ('OFF', ''):
                 cache.write_text('PASSPORT_PUBLIC_RELEASE:BOOL='+flag+'\n', encoding='utf-8')
                 with self.assertRaises(ValueError): v.verify_public_defaults(path)
